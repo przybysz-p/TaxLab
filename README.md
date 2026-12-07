@@ -218,6 +218,88 @@ jednego rodzaju błędu — zależy to od czasu napływu żądań i obciążenia
 Otrzymane wyniki zależą od sprzętu, wydajności lokalnego serwera, wersji bibliotek
 i współdzielenia komputera przez Locust i Uvicorn. Nie są uniwersalnym benchmarkiem SQLite.
 
+## Ćwiczenie 13 — CI / GitHub Actions (opcjonalny moduł do nauki)
+
+Pliki: `taxlab/ryczalt_zawody_demo.py` (samodzielna dydaktyczna funkcja),
+`tests/test_13_ci_ryczalt.py` (testy uruchamiane automatycznie przez `pytest`)
+i `cwiczenia/cwiczenie_13_ci.py` (zadania A–C z zakomentowanymi wskazówkami).
+Moduł nie wymaga API, Uvicorn, UI ani SQLite. Stawki są demonstracyjne —
+nie są kalkulatorem podatkowym ani wskazówką do rzeczywistych rozliczeń.
+
+Lokalnie (PowerShell, w katalogu głównym repozytorium):
+
+```powershell
+py -m pip install -r requirements.txt -r requirements-optional.txt
+py -m pytest tests/test_13_ci_ryczalt.py -v
+```
+
+W GitHubie otwórz `.github/workflows/tests.yml`: workflow uruchamia się
+po zdarzeniu `push` i `pull_request` i wykonuje `python -m pytest -v`.
+Jeżeli plik nadal ma taką konfigurację, nowe testy zostaną odkryte automatycznie.
+Testy E2E wymagają osobnej instalacji Playwright/Chromium; zielony CI
+ze SKIPPED nie oznacza, że przeglądarka została przetestowana.
+
+Do ćwiczenia z CI pracuj na własnej kopii projektu, na osobnej gałęzi
+`feature/ci13-ryczalt`. Własne prywatne repo utwórz niezależnie
+(`git clone` -> nowe puste prywatne repo -> `git remote set-url origin ...`
+-> `git push -u origin main`); zwykły fork publicznego repo nie staje się
+sam z siebie prywatny. Nie wypychaj regresji do repo prowadzącego.
+
+W zadaniu A dodaj w swojej gałęzi do `tests/test_13_ci_ryczalt.py`
+nową asercję: 100 zł dla programisty powinno dać 12,00 zł.
+Wykonaj commit, push i otwórz PR z zielonymi testami.
+
+W zadaniu B zmień w swojej gałęzi stawkę demonstracyjną programisty
+`Decimal("0.12")` na `Decimal("0.13")`, uruchom testy, wykonaj commit i push.
+Zobacz czerwony wynik w Actions, a następnie przywróć poprawną wartość,
+wykonaj kolejny commit i potwierdź zielony wynik. Nie obchodź kontroli
+przez zmianę oczekiwanego wyniku testu bez uzasadnienia biznesowego.
+
+Opcjonalnie: nowe wymaganie dla fikcyjnej kategorii `analityk` (10%).
+
+## Ćwiczenie 14 — jakość po wdrożeniu: kontrolowany incydent SQLite
+
+Pracujemy na istniejącym TaxLab, bez zmian API, UI i workflow CI.
+Skrypty `cwiczenia/test_13_locust_sqlite.py`, `demonstracja_blokady_sqlite.py`
+i `raport_sqlite_locust.py` pozostają bez zmian. Numer 13 w nazwie skryptu
+Locust jest historyczny; to materiał z wydajności, niezależny od testów CI
+`tests/test_13_ci_ryczalt.py` (oddzielny katalog i cel).
+
+### Krótka demonstracja (bez uruchamiania serwera)
+
+W katalogu głównym projektu (PowerShell):
+
+```powershell
+py -m pip install -r requirements.txt
+py -m cwiczenia.cwiczenie_14_incydent
+```
+
+Skrypt korzysta z istniejącego `taxlab.api.create_app`, TestClient oraz
+osobnej, automatycznie usuwanej bazy tymczasowej. `BEGIN IMMEDIATE` blokuje
+inne zapisy, a `busy_timeout=15000` w TaxLab powoduje oczekiwanie ok. 15 s.
+W tym czasie GET /health i GET /tax/scale mogą nadal działać. Oczekiwany
+przebieg POST: 201 (zapis), 409 (poprawna odmowa), 500 (nieobsłużony błąd
+blokady), 201 (po zwolnieniu blokady). JSON wypisywany w terminalu jest
+logiem pomiaru klienta, nie logiem produkcyjnym FastAPI. `probe_id` to
+lokalny identyfikator pomiaru, nie rozproszony trace ID. To kontrolowane
+próby, a nie benchmark ani produkcyjny monitoring. Wyniki mogą się różnić
+po zmianie implementacji obsługi błędów.
+
+**A — diagnoza:** zanotuj kody i czasy; wyjaśnij 409 vs 500 oraz health=200;
+oblicz demonstracyjny SLI POST (201 i oczekiwane 409 to poprawne odpowiedzi).
+**B — reakcja i doskonalenie:** przygotuj runbook, RCA i krótki postmortem;
+zaproponuj korektę oraz działanie korygujące (owner, termin, miernik).
+Sprawdź `count_confirmed` dla obu slotów. Rozwiązania są zakomentowane w
+`cwiczenia/cwiczenie_14_incydent.py`.
+
+### Rozszerzenie LIVE na zajęciach (opcjonalne)
+
+Użyj wcześniej opisanego Locust `unique` + `ramp` i skryptu blokady SQLite
+na oddzielnej lokalnej bazie, obserwując statystyki, Failures i terminal
+Uvicorn. Tam można odczytać prawdziwy traceback serwera (jeśli wystąpi).
+Po teście uruchom `raport_sqlite_locust.py` na tej samej bazie. Nie wykonuj
+eksperymentów na bazie produkcyjnej ani publicznych serwisach.
+
 ## Limitations
 
 - Simplified tax assumptions only: not suitable for real tax declarations.
